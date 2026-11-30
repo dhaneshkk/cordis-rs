@@ -129,6 +129,7 @@ jobs:
       - run: timeout --kill-after=5s 120 cargo run --locked -p scopes_tenants
       - run: timeout --kill-after=5s 120 cargo run --locked -p logging_exporters
       - run: timeout --kill-after=5s 120 cargo run --locked -p chat_capstone
+      - run: timeout --kill-after=5s 120 cargo run --locked -p rig_worker
 
   package:
     name: Package release crates

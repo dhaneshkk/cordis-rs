@@ -1,0 +1,33 @@
+[package]
+name = "cordis-supervisor"
+description = "Erlang/OTP-style supervision of plugin tasks for the Cordis v3 runtime, built on ash-flare"
+keywords = ["cordis", "plugin", "supervisor", "fault-tolerance"]
+categories = ["asynchronous", "rust-patterns"]
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Depends on ash-flare through git until the supervision fixes are released.
+publish = false
+
+[features]
+default = ["json"]
+# `SupervisionConfig::from_json`: read settings from a Loader entry's JSON config.
+json = ["dep:serde_json"]
+
+[dependencies]
+ash-flare = { workspace = true }
+async-trait = { workspace = true }
+cordis-core = { workspace = true }
+parking_lot = { workspace = true }
+serde_json = { workspace = true, optional = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["time", "macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

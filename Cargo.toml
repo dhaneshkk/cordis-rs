@@ -5,6 +5,8 @@ members = [
     "crates/cordis-core",
     "crates/cordis-timer",
     "crates/cordis-loader",
+    "crates/cordis-supervisor",
+    "crates/cordis-daemon",
     "examples/common",
     "examples/hello_plugin",
     "examples/gateway",
@@ -12,6 +14,7 @@ members = [
     "examples/scopes_tenants",
     "examples/logging_exporters",
     "examples/chat_capstone",
+    "examples/rig_worker",
 ]
 
 [workspace.package]
@@ -38,6 +41,11 @@ serde_json = "1"
 trybuild = "1"
 loom = "0.7.2"
 criterion = { version = "0.8.2", default-features = false, features = ["async_tokio", "cargo_bench_support"] }
+# Supervision stack (cordis-supervisor). Pinned to the dhaneshkk/ash-flare fork
+# commit that carries the supervision-correctness fixes; git dependencies keep
+# cordis-supervisor `publish = false` until those fixes are released.
+ash-flare = { git = "https://github.com/dhaneshkk/ash-flare", rev = "cf274fec050fe9b4519eeacd8c560487dbd1e908", default-features = false }
+async-trait = "0.1"
 
 [workspace.lints.rust]
 missing_docs = { level = "warn" }
