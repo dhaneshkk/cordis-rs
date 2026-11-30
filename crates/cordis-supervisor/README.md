@@ -25,6 +25,8 @@ plugin generation                 │ escalation
 | More than `plugin_max_restarts` escalations per `plugin_restart_window` | Attached: `PluginSupervisor::start` returns `BudgetExhausted`, so the Fiber parks `Failed`. Unattached: tasks stay stopped and an error is logged. `SupervisionLink::reset_budget` clears it early. |
 | The generation closes (dispose, restart, update, era swap, lost dependency) | Every task stops, `on_stop` runs, and the plugin's runtime shuts down before the generation's cleanup completes. |
 | One plugin busy-loops or blocks its threads | Only its own runtime starves; other plugins and Cordis lifecycle work keep running. |
+| A `Task::watched` task stops calling `progress.beat()` for longer than its deadline | Stopped and restarted as failed (`stalled: no progress for …`), counted like any other failure. |
+| Every thread of a plugin's runtime is blocked (no await, so nothing can preempt it) | Its pulse in the `HealthRegistry` goes stale; the worker's daemon heartbeat stops and `cordis-daemon --watchdog-ms` restarts the process. |
 
 ## What changed from the 0.6 branch
 
@@ -51,6 +53,30 @@ plugin generation                 │ escalation
 
 Unknown keys are rejected to catch typos. Keep `shutdown_timeout_ms` × tasks
 well under the daemon's `--grace-ms`.
+
+## Hang detection
+
+```rust
+let health = HealthRegistry::new();
+let link = SupervisionLink::with_health(config, health.clone());
+// in apply:
+supervisor.supervise(Task::watched("decoder", Duration::from_secs(1), |signal, progress| async move {
+    loop {
+        let frame = read_frame().await?;   // a read that never returns trips the deadline
+        progress.beat();
+        // ...
+    }
+})).await?;
+// in main, after boot (cordis-daemon worker side):
+cordis_daemon::worker::start_heartbeat(Duration::from_millis(250), move || {
+    health.check(Duration::from_secs(1)).is_healthy()
+});
+```
+
+A watched task runs as its own Tokio task beside a watchdog, so a task stuck
+at an `.await` is caught in-process. A task that blocks its thread cannot be
+preempted by anything in-process; that is what the runtime pulse and the
+daemon heartbeat are for.
 
 ## Caveat: `update` gets a fresh budget
 

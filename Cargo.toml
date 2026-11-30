@@ -7,6 +7,7 @@ members = [
     "crates/cordis-loader",
     "crates/cordis-supervisor",
     "crates/cordis-daemon",
+    "crates/cordis-commit",
     "examples/common",
     "examples/hello_plugin",
     "examples/gateway",

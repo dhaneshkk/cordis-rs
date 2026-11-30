@@ -12,6 +12,7 @@
 
 use crate::SupervisionConfig;
 use crate::budget::Budget;
+use crate::health::HealthRegistry;
 use cordis_core::{FiberHandle, FiberState};
 use parking_lot::Mutex;
 use std::sync::Arc;
@@ -44,6 +45,8 @@ struct LinkInner {
     /// The attached watcher's sender, tagged with its attach id.
     watcher: Mutex<Option<(u64, mpsc::UnboundedSender<u64>)>>,
     attach_seq: AtomicU64,
+    /// Where this plugin's supervisors register their runtime pulse.
+    health: Option<HealthRegistry>,
 }
 
 /// What an escalation did.
@@ -59,6 +62,17 @@ impl SupervisionLink {
     /// A link with its own supervision settings and an empty budget.
     #[must_use]
     pub fn new(config: SupervisionConfig) -> Self {
+        Self::build(config, None)
+    }
+
+    /// A link whose supervisors register their runtime pulse in `health`, so
+    /// the worker's daemon heartbeat stops when this plugin's runtime wedges.
+    #[must_use]
+    pub fn with_health(config: SupervisionConfig, health: HealthRegistry) -> Self {
+        Self::build(config, Some(health))
+    }
+
+    fn build(config: SupervisionConfig, health: Option<HealthRegistry>) -> Self {
         Self {
             inner: Arc::new(LinkInner {
                 config,
@@ -66,8 +80,15 @@ impl SupervisionLink {
                 generation: AtomicU64::new(0),
                 watcher: Mutex::new(None),
                 attach_seq: AtomicU64::new(0),
+                health,
             }),
         }
+    }
+
+    /// The health registry supervisors of this link register in, if any.
+    #[must_use]
+    pub fn health(&self) -> Option<&HealthRegistry> {
+        self.inner.health.as_ref()
     }
 
     /// The supervision settings.

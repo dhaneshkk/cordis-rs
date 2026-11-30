@@ -112,3 +112,105 @@ theorem stale_escalation_ignored (g c : Nat) (h : g ≠ c) :
   simp [watcherRestarts, h]
 
 end CordisSupervisor
+
+/-! ## cordis-commit: durable idempotency (store.rs `begin` / `finish`) -/
+
+namespace CordisCommit
+
+/-- Durable state of one key (in-memory in-flight marks are not durable). -/
+inductive KeyState where
+  | unknown
+  | pending
+  | done
+  deriving DecidableEq, Repr
+
+inductive Begin where
+  | alreadyDone
+  | fresh
+  | resumed
+  deriving DecidableEq, Repr
+
+/-- `begin`: what the attempt is told, and the durable state afterwards. -/
+def begin : KeyState → Begin × KeyState
+  | .done    => (.alreadyDone, .done)
+  | .pending => (.resumed, .pending)
+  | .unknown => (.fresh, .pending)
+
+/-- `finish`: an `Ok` action writes done; an `Err` action writes aborted. -/
+def finish (ok : Bool) : KeyState :=
+  if ok then .done else .unknown
+
+/-- Once done, no later attempt runs the action. -/
+theorem done_is_final (s : KeyState) (h : s = .done) :
+    (begin s).1 = .alreadyDone ∧ (begin s).2 = .done := by
+  subst h; exact ⟨rfl, rfl⟩
+
+/-- A crash anywhere after `begin` leaves the key pending, so the next
+    attempt (after any number of restarts) is told it may be a duplicate. -/
+theorem crash_after_begin_resumes (s : KeyState) (h : s ≠ .done) :
+    (begin (begin s).2).1 = .resumed := by
+  cases s <;> simp_all [begin]
+
+/-- An aborted attempt is not ambiguous: the next one runs fresh. -/
+theorem abort_then_fresh : (begin (finish false)).1 = .fresh := by
+  simp [finish, begin]
+
+/-- A first attempt is never flagged as a possible duplicate. -/
+theorem first_attempt_is_fresh : (begin .unknown).1 = .fresh := rfl
+
+end CordisCommit
+
+/-! ## cordis-daemon: last-good config (config.rs) and watchdog (run.rs) -/
+
+namespace CordisConfig
+
+variable {α : Type} [DecidableEq α]
+
+/-- config.rs `fall_back`. -/
+def fallBack (usingLastGood : Bool) (lastGood rejected : Option α) : Bool :=
+  if usingLastGood then false
+  else match lastGood with
+    | none => false
+    | some good => decide (rejected ≠ some good)
+
+/-- config.rs `use_last_good`. -/
+def useLastGood (rejected : Option (Option α)) (live : Option α) : Bool :=
+  match rejected with
+  | none => false
+  | some r => decide (r = live)
+
+/-- A failing last-good copy is never retried: the daemon stops. -/
+theorem no_fallback_from_last_good (g r : Option α) : fallBack true g r = false := by
+  simp [fallBack]
+
+/-- The daemon never "falls back" to the very bytes that were rejected. -/
+theorem never_fall_back_to_identical (g : α) : fallBack false (some g) (some g) = false := by
+  simp [fallBack]
+
+/-- With no last-good copy there is nothing to fall back to. -/
+theorem no_copy_no_fallback (r : Option α) : fallBack false none r = false := by
+  simp [fallBack]
+
+/-- Once the live file changes, the next spawn tries it again. -/
+theorem changed_live_file_is_retried (r live : Option α) (h : r ≠ live) :
+    useLastGood (some r) live = false := by
+  simp [useLastGood, h]
+
+end CordisConfig
+
+namespace CordisWatchdog
+
+/-- run.rs `wait`: kill as hung iff quiet longer than the limit in force —
+    `boot` before the first heartbeat, `timeout` after. Times in ms. -/
+def hung (beatSeen : Bool) (quiet timeout boot : Nat) : Bool :=
+  decide (quiet > if beatSeen then timeout else boot)
+
+/-- A worker that beats within the timeout is never killed. -/
+theorem beating_worker_survives (q t b : Nat) (h : q ≤ t) : hung true q t b = false := by
+  simp [hung]; omega
+
+/-- A booting worker gets the boot allowance, not the beat timeout. -/
+theorem booting_uses_boot_timeout (q t b : Nat) (h : q ≤ b) : hung false q t b = false := by
+  simp [hung]; omega
+
+end CordisWatchdog

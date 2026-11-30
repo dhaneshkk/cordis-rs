@@ -6,6 +6,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+cordis-commit = { path = "../../crates/cordis-commit" }
 cordis-core = { workspace = true }
 cordis-daemon = { path = "../../crates/cordis-daemon", features = ["tokio"] }
 cordis-supervisor = { path = "../../crates/cordis-supervisor" }
