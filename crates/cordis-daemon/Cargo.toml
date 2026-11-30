@@ -1,0 +1,31 @@
+[package]
+name = "cordis-daemon"
+description = "Crash-restarting process supervisor for Cordis v3 worker binaries"
+keywords = ["cordis", "daemon", "supervisor", "restart"]
+categories = ["command-line-utilities"]
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+publish = false
+
+[[bin]]
+name = "cordis-daemon"
+path = "src/main.rs"
+
+[features]
+default = []
+# `worker::daemon_gone()`: an async signal for Tokio-based worker binaries.
+tokio = ["dep:tokio"]
+
+[dependencies]
+ctrlc = { version = "3", features = ["termination"] }
+tokio = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true
