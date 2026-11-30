@@ -1,0 +1,23 @@
+[package]
+name = "cordis-commit"
+description = "Durable, crash-safe idempotency for external side effects (alarms, notifications) in Cordis workers"
+keywords = ["cordis", "idempotency", "outbox", "exactly-once", "dedup"]
+categories = ["asynchronous", "filesystem"]
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+publish = false
+
+[dependencies]
+parking_lot = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }
+
+[lints]
+workspace = true

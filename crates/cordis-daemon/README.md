@@ -48,7 +48,39 @@ ExecStart=/opt/vg360/cordis-daemon --max-crashes 5 --window-secs 300 -- /opt/vg3
 Restart=on-failure
 RestartSec=30
 KillSignal=SIGTERM
+# Signal only the daemon; it closes the worker's stdin and waits --grace-ms.
+KillMode=mixed
 TimeoutStopSec=20
 ```
 
-Keep `TimeoutStopSec` above `--grace-ms`.
+Keep `TimeoutStopSec` above `--grace-ms`. With systemd's default
+`KillMode=control-group` the worker gets SIGTERM at the same moment as the
+daemon and skips its orderly teardown.
+
+## Watchdog
+
+`--watchdog-ms <ms>` kills a worker whose heartbeats stop for that long, and
+handles it as a crash (counted against the budget). Before the first
+heartbeat, `--watchdog-boot-ms` applies (default 30 s). The worker feeds it
+with `worker::start_heartbeat(interval, healthy)`, which beats from its own OS
+thread only while `healthy()` holds: pass a `cordis_supervisor::HealthRegistry`
+check so a wedged plugin runtime — one no in-process watchdog can preempt —
+stops the heartbeat and gets the process restarted.
+
+## Last-good config
+
+`--config <path>` guards the worker's config file:
+
+1. Before each spawn the daemon reads the file; the worker also gets its path
+   in `CORDIS_DAEMON_CONFIG`.
+2. When the worker calls `worker::ready()`, those exact bytes are copied to
+   `<path>.last-good` (or `--last-good <path>`), atomically.
+3. When a worker exits `53`, the daemon logs `CONFIG REJECTED` and relaunches
+   it from the last-good copy — replacing the path in the worker's arguments
+   (`<path>` or `--flag=<path>`) and in `CORDIS_DAEMON_CONFIG`. It keeps using
+   the copy until the live file changes, then tries the live file again.
+4. If there is no last-good copy, or the copy itself exits `53`, the daemon
+   stops with exit `1`.
+
+The live file is never rewritten; the rejected config stays where the
+operator put it.

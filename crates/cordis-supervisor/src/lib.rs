@@ -82,14 +82,16 @@
 
 mod budget;
 mod config;
+mod health;
 mod link;
 mod supervisor;
 mod task;
 
 pub use ash_flare::{RestartPolicy, RestartStrategy, ShutdownSignal};
 pub use config::{InvalidSupervisionConfig, SupervisionConfig};
+pub use health::{Health, HealthRegistry, PULSE_INTERVAL, Stalled};
 pub use link::SupervisionLink;
 pub use supervisor::{PluginSupervisor, SupervisorError};
-pub use task::{Task, TaskError, TaskFailure, TaskWorker};
+pub use task::{Progress, Task, TaskError, TaskFailure, TaskWorker};
 /// The Tokio this crate's runtimes are built with.
 pub use tokio;

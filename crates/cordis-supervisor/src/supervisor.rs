@@ -1,6 +1,7 @@
 //! One supervisor, with its own Tokio runtime, per plugin generation.
 
 use crate::SupervisionConfig;
+use crate::health::PulseGuard;
 use crate::link::{Escalated, SupervisionLink};
 use crate::task::{Task, TaskWorker};
 use ash_flare::{RestartBackoff, RestartIntensity, SupervisorHandle, SupervisorSpec};
@@ -81,6 +82,8 @@ struct Inner {
     tasks: Mutex<Vec<Task>>,
     /// Set before an intentional stop, so the escalation watcher stays quiet.
     stopping: AtomicBool,
+    /// Registered runtime pulse; dropped (deregistered) on stop.
+    pulse: Mutex<Option<PulseGuard>>,
 }
 
 fn spec(name: &str, config: &SupervisionConfig) -> SupervisorSpec<TaskWorker> {
@@ -148,7 +151,13 @@ impl PluginSupervisor {
             handle: Mutex::new(handle),
             tasks: Mutex::new(Vec::new()),
             stopping: AtomicBool::new(false),
+            pulse: Mutex::new(None),
         });
+        if let Some(health) = link.health() {
+            let pulse = health.register(&inner.name);
+            pulse.spawn(&inner.rt);
+            *inner.pulse.lock() = Some(pulse);
+        }
 
         let owned = Arc::clone(&inner);
         if let Err(error) = ctx.effect(move || async move { owned.stop().await }) {
@@ -308,6 +317,8 @@ impl Inner {
     /// Stop every task (waiting for their `on_stop` hooks), then the runtime.
     async fn stop(&self) {
         self.stopping.store(true, Ordering::Release);
+        // An intentionally stopped runtime is not a stalled one.
+        drop(self.pulse.lock().take());
         let handle = self.handle.lock().clone();
         // Errs only if the supervisor already stopped (it escalated).
         let _stopped = on_rt(&self.rt, async move { handle.shutdown().await }).await;
